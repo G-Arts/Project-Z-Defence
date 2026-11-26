@@ -3,17 +3,17 @@ using UnityEngine.InputSystem;
 
 public class PlayerInputHandler : MonoBehaviour
 {
-    [Header("Bileþen Baðlantýlarý")]
+    [Header("Bileï¿½en Baï¿½lantï¿½larï¿½")]
     [SerializeField] private PlayerMovement movement;
     [SerializeField] private PlayerLook look;
     [SerializeField] private PlayerInventory inventory;
 
-    [Header("Input Ayarlarý")]
-    [SerializeField] private float scrollSensitivityThreshold = 10f;
+    [Header("Input Ayarlarï¿½")]
+    [SerializeField] private float scrollSensitivityThreshold = 0.1f;
 
     private void Awake()
     {
-        // Inspector'dan atanmadýysa ayný obje üzerindeki bileþenleri otomatik bulur
+        // Inspector'dan atanmadï¿½ysa aynï¿½ obje ï¿½zerindeki bileï¿½enleri otomatik bulur
         if (movement == null) movement = GetComponent<PlayerMovement>();
         if (look == null) look = GetComponent<PlayerLook>();
         if (inventory == null) inventory = GetComponent<PlayerInventory>();
@@ -21,7 +21,7 @@ public class PlayerInputHandler : MonoBehaviour
 
     private void Update()
     {
-        // Ýleride oyun duraklatýldýðýnda veya menü açýldýðýnda burayý aktif edebilirsin:
+        // ï¿½leride oyun duraklatï¿½ldï¿½ï¿½ï¿½nda veya menï¿½ aï¿½ï¿½ldï¿½ï¿½ï¿½nda burayï¿½ aktif edebilirsin:
         // if (GameManager.Instance != null && GameManager.Instance.IsPaused) return;
 
         HandleMovementInput();
@@ -49,11 +49,11 @@ public class PlayerInputHandler : MonoBehaviour
 
         movement.SetMoveInput(moveInput);
 
-        // Koþma (Left Shift)
+        // Koï¿½ma (Left Shift)
         bool isSprinting = Keyboard.current != null && Keyboard.current.leftShiftKey.isPressed;
         movement.SetSprinting(isSprinting);
 
-        // Zýplama (Space)
+        // Zï¿½plama (Space)
         if (Keyboard.current != null && Keyboard.current.spaceKey.wasPressedThisFrame)
         {
             movement.RequestJump();
@@ -75,7 +75,7 @@ public class PlayerInputHandler : MonoBehaviour
         WeaponBase activeWeapon = inventory.GetActiveWeapon();
         if (activeWeapon != null)
         {
-            // Otomatik silahlar basýlý tutmayý, yarý otomatikler týklamayý dinler
+            // Otomatik silahlar basï¿½lï¿½ tutmayï¿½, yarï¿½ otomatikler tï¿½klamayï¿½ dinler
             bool wantsToShoot = activeWeapon.isAutomatic
                 ? Mouse.current.leftButton.isPressed
                 : Mouse.current.leftButton.wasPressedThisFrame;
@@ -86,7 +86,7 @@ public class PlayerInputHandler : MonoBehaviour
             }
         }
 
-        // Þarjör Yenileme (R Tuþu)
+        // ï¿½arjï¿½r Yenileme (R Tuï¿½u)
         if (Keyboard.current != null && Keyboard.current.rKey.wasPressedThisFrame)
         {
             inventory.ExecuteReload();
@@ -97,7 +97,7 @@ public class PlayerInputHandler : MonoBehaviour
     {
         if (inventory == null) return;
 
-        // Sayý Tuþlarý (1-5)
+        // Sayï¿½ Tuï¿½larï¿½ (1-5)
         if (Keyboard.current != null)
         {
             if (Keyboard.current.digit1Key.wasPressedThisFrame) inventory.SwitchSlot(0);
@@ -107,16 +107,16 @@ public class PlayerInputHandler : MonoBehaviour
             if (Keyboard.current.digit5Key.wasPressedThisFrame) inventory.SwitchSlot(4);
         }
 
-        // Fare Scroll Tekerleði (Hassasiyet 0.1f yapýldý)
+        // Fare Scroll Tekerleï¿½i (Hassasiyet 0.1f yapï¿½ldï¿½)
         if (Mouse.current != null)
         {
             float scrollY = Mouse.current.scroll.ReadValue().y;
 
-            if (scrollY > 0.1f)
+            if (scrollY > scrollSensitivityThreshold)
             {
                 inventory.NextSlot();
             }
-            else if (scrollY < -0.1f)
+            else if (scrollY < -scrollSensitivityThreshold)
             {
                 inventory.PreviousSlot();
             }

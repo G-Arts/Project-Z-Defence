@@ -2957,6 +2957,7 @@ MonoBehaviour:
   totalGold: 0
   healthText: {fileID: 1908323381}
   goldText: {fileID: 1434644353}
+  targetFrameRate: 90
 --- !u!4 &1950927085
 Transform:
   m_ObjectHideFlags: 0
@@ -3294,6 +3295,7 @@ MonoBehaviour:
   weaponHolderTransform: {fileID: 1554582273}
   dropPoint: {fileID: 981019065}
   startingWeaponData: {fileID: 11400000, guid: 3689cc158f19f5e44930b2e389cf4a6f, type: 2}
+  secondaryStartingWeaponData: {fileID: 11400000, guid: 7c16c08250512d0458282b2df0d3e661, type: 2}
 --- !u!114 &2021205310
 MonoBehaviour:
   m_ObjectHideFlags: 0

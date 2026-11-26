@@ -1,4 +1,4 @@
-﻿using UnityEngine;
+using UnityEngine;
 using System;
 
 public class PlayerInventory : MonoBehaviour
@@ -8,8 +8,9 @@ public class PlayerInventory : MonoBehaviour
     [SerializeField] private Transform weaponHolderTransform;
     [SerializeField] private Transform dropPoint;
 
-    [Header("Başlangıç Silahı (Opsiyonel)")]
+    [Header("Başlangıç Silahları (Opsiyonel)")]
     [SerializeField] private WeaponData startingWeaponData;
+    [SerializeField] private WeaponData secondaryStartingWeaponData;
 
     private WeaponBase[] weaponSlots;
     private GameObject[] instantiatedWeaponObjects;
@@ -29,6 +30,11 @@ public class PlayerInventory : MonoBehaviour
         if (startingWeaponData != null)
         {
             SpawnAndAddWeapon(startingWeaponData);
+        }
+
+        if (secondaryStartingWeaponData != null)
+        {
+            SpawnAndAddWeapon(secondaryStartingWeaponData);
         }
 
         SwitchSlot(0);
@@ -112,6 +118,7 @@ public class PlayerInventory : MonoBehaviour
                     weaponComponent.damage = data.damage;
                     weaponComponent.fireRate = data.fireRate;
                     weaponComponent.impactForce = data.impactForce;
+                    weaponComponent.range = data.range;
                     weaponComponent.magazineSize = data.magazineSize;
                     weaponComponent.totalAmmoReserve = data.totalAmmoReserve;
                     weaponComponent.reloadTime = data.reloadTime;

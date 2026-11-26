@@ -5,16 +5,19 @@ public class GameManager : MonoBehaviour
 {
     public static GameManager Instance;
 
-    [Header("Merkez (Base) Can Ayarlarý")]
+    [Header("Merkez (Base) Can Ayarlarï¿½")]
     [SerializeField] private float maxBaseHealth = 500f; // Inspector'dan kolayca ayarlanabilir
     private float currentBaseHealth;
 
-    [Header("Para (Altýn) Ayarlarý")]
+    [Header("Para (Altï¿½n) Ayarlarï¿½")]
     [SerializeField] private int totalGold = 0;
 
-    [Header("UI (Arayüz) Baðlantýlarý")]
+    [Header("UI (Arayï¿½z) Baï¿½lantï¿½larï¿½")]
     [SerializeField] private TextMeshProUGUI healthText;
     [SerializeField] private TextMeshProUGUI goldText;
+
+    [Header("Performans AyarlarÄ±")]
+    [SerializeField] private int targetFrameRate = 90;
 
     private bool isGameOver = false;
 
@@ -31,6 +34,8 @@ public class GameManager : MonoBehaviour
         }
 
         currentBaseHealth = maxBaseHealth;
+        QualitySettings.vSyncCount = 0;
+        Application.targetFrameRate = targetFrameRate;
     }
 
     void Start()
@@ -38,7 +43,7 @@ public class GameManager : MonoBehaviour
         UpdateUI();
     }
 
-    // Merkeze hasar geldiðinde burasý tetiklenir
+    // Merkeze hasar geldiï¿½inde burasï¿½ tetiklenir
     public void DamageBase(float amount)
     {
         if (isGameOver) return;
@@ -54,7 +59,7 @@ public class GameManager : MonoBehaviour
         }
     }
 
-    // Altýn ekleme fonksiyonu
+    // Altï¿½n ekleme fonksiyonu
     public void AddGold(int amount)
     {
         totalGold += amount;
@@ -65,21 +70,21 @@ public class GameManager : MonoBehaviour
     {
         if (healthText != null)
         {
-            healthText.text = "Merkez Caný: " + currentBaseHealth.ToString("F0");
+            healthText.text = "Merkez Canï¿½: " + currentBaseHealth.ToString("F0");
         }
 
         if (goldText != null)
         {
-            goldText.text = "Altýn: " + totalGold.ToString();
+            goldText.text = "Altï¿½n: " + totalGold.ToString();
         }
     }
 
     private void GameOver()
     {
         isGameOver = true;
-        Debug.Log("Oyun Bitti! Merkez Yýkýldý.");
+        Debug.Log("Oyun Bitti! Merkez Yï¿½kï¿½ldï¿½.");
 
-        // Ýleride buraya Game Over Paneli açma, zamaný durdurma vb. ekleyebilirsin
+        // ï¿½leride buraya Game Over Paneli aï¿½ma, zamanï¿½ durdurma vb. ekleyebilirsin
         // Time.timeScale = 0f;
     }
 }
