@@ -3,21 +3,27 @@ using UnityEngine;
 
 public class Spawner : MonoBehaviour
 {
-    [Header("Spawn Ayarlarý")]
+    [Header("Spawn Ayarlarï¿½")]
     public GameObject enemyPrefab;
-    public float spawnInterval = 3f;
+    [Tooltip("Saniyede Ã¼retilecek dÃ¼ÅŸman sayÄ±sÄ± (Ã–rn: 1 = sn'de 1, 0.5 = 2 sn'de 1)")]
+    [Min(0f)]
+    public float spawnRate = 1f;
     public float spawnRadius = 5f;
+    [Tooltip("Bu spawner'Ä±n toplamda canlandÄ±racaÄŸÄ± maksimum zombi sayÄ±sÄ±")]
+    [Min(0)]
+    public int totalZombiesToSpawn = 10;
 
-    [Header("Havuz ve Performans Sýnýrlarý")]
-    public int initialPoolSize = 20;        // Baþlangýçta havuzda kaç zombi olsun?
-    public int maxActiveZombies = 50;       // Ekranda ayný anda bulunabilecek maksimum zombi sýnýrý
-    public bool allowDynamicGrowth = true;  // Havuz tamamen dolarsa yeni zombi üretilsin mi?
+    [Header("Havuz ve Performans Sï¿½nï¿½rlarï¿½")]
+    public int initialPoolSize = 20;        // Baï¿½langï¿½ï¿½ta havuzda kaï¿½ zombi olsun?
+    public int maxActiveZombies = 50;       // Ekranda aynï¿½ anda bulunabilecek maksimum zombi sï¿½nï¿½rï¿½
+    public bool allowDynamicGrowth = true;  // Havuz tamamen dolarsa yeni zombi ï¿½retilsin mi?
 
-    [Header("Hedef Ayarlarý")]
+    [Header("Hedef Ayarlarï¿½")]
     public Transform targetTransform;
 
     private List<GameObject> enemyPool;
     private float spawnTimer;
+    private int spawnedCount = 0;
 
     void Start()
     {
@@ -26,7 +32,11 @@ public class Spawner : MonoBehaviour
 
     void Update()
     {
+        if (spawnedCount >= totalZombiesToSpawn) return;
+        if (spawnRate <= 0f) return;
+
         spawnTimer += Time.deltaTime;
+        float spawnInterval = 1f / spawnRate;
         if (spawnTimer >= spawnInterval)
         {
             spawnTimer = 0f;
@@ -48,16 +58,16 @@ public class Spawner : MonoBehaviour
 
     void TrySpawnEnemy()
     {
-        // 1. ADIM: Ekranda þu an aktif olan zombi sayýsýný hesapla
+        // 1. ADIM: Ekranda ï¿½u an aktif olan zombi sayï¿½sï¿½nï¿½ hesapla
         int currentActiveCount = GetActiveZombieCount();
 
-        // Eðer maksimum sýnýra ulaþýldýysa yeni zombi spawn etme (Performansý korur)
+        // Eï¿½er maksimum sï¿½nï¿½ra ulaï¿½ï¿½ldï¿½ysa yeni zombi spawn etme (Performansï¿½ korur)
         if (currentActiveCount >= maxActiveZombies)
         {
             return;
         }
 
-        // 2. ADIM: Havuzda boþta (pasif) zombi ara
+        // 2. ADIM: Havuzda boï¿½ta (pasif) zombi ara
         GameObject enemyToSpawn = null;
 
         foreach (GameObject enemy in enemyPool)
@@ -69,7 +79,7 @@ public class Spawner : MonoBehaviour
             }
         }
 
-        // 3. ADIM: Havuzda boþ yoksa ve dinamik büyüme açýksa yeni üret
+        // 3. ADIM: Havuzda boï¿½ yoksa ve dinamik bï¿½yï¿½me aï¿½ï¿½ksa yeni ï¿½ret
         if (enemyToSpawn == null)
         {
             if (allowDynamicGrowth)
@@ -79,7 +89,7 @@ public class Spawner : MonoBehaviour
             }
             else
             {
-                return; // Dinamik büyüme kapalýysa çýk
+                return; // Dinamik bï¿½yï¿½me kapalï¿½ysa ï¿½ï¿½k
             }
         }
 
@@ -89,6 +99,7 @@ public class Spawner : MonoBehaviour
 
         enemyToSpawn.transform.position = spawnPosition;
         enemyToSpawn.SetActive(true);
+        spawnedCount++;
 
         // Hedefi bildir
         ZombMovement movement = enemyToSpawn.GetComponent<ZombMovement>();
@@ -98,7 +109,7 @@ public class Spawner : MonoBehaviour
         }
     }
 
-    // Sahnedeki o an aktif olan zombileri sayan yardýmcý fonksiyon
+    // Sahnedeki o an aktif olan zombileri sayan yardï¿½mcï¿½ fonksiyon
     int GetActiveZombieCount()
     {
         int count = 0;

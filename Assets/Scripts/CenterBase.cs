@@ -2,20 +2,42 @@ using UnityEngine;
 
 public class CenterBase : MonoBehaviour
 {
-    [Header("Etki Alaný Ayarlarý")]
-    [Tooltip("Zombilerin merkeze ulaþtý sayýlacaðý mesafe (Yarýçap)")]
+    [Header("Etki AlanÄ± AyarlarÄ±")]
+    [Tooltip("Zombilerin merkeze ulaÅŸtÄ± sayÄ±lacaÄŸÄ± mesafe (YarÄ±Ã§ap)")]
     [SerializeField] private float radius = 3.0f;
     [SerializeField] private Color gizmoColor = Color.yellow;
 
-    // Dýþarýdan yarýçap deðerini almak için property
+    [Header("Oyun Ä°Ã§i GÃ¶rsel Alan")]
+    [SerializeField] private Transform coverageVisual;
+
+    // DÄ±ÅŸarÄ±dan yarÄ±Ã§ap deÄŸerini almak iÃ§in property
     public float Radius => radius;
+
+    private void Awake()
+    {
+        UpdateCoverageVisual();
+    }
+
+    private void OnValidate()
+    {
+        UpdateCoverageVisual();
+    }
+
+    public void UpdateCoverageVisual()
+    {
+        if (coverageVisual != null)
+        {
+            float diameter = radius * 2f;
+            coverageVisual.localScale = new Vector3(diameter, diameter, diameter);
+        }
+    }
 
     private void OnDrawGizmosSelected()
     {
         Gizmos.color = gizmoColor;
         Gizmos.DrawWireSphere(transform.position, radius);
 
-        // Þeffaf iç dolgu
+        // Åžeffaf iÃ§ dolgu
         Color fillColor = gizmoColor;
         fillColor.a = 0.15f;
         Gizmos.color = fillColor;
