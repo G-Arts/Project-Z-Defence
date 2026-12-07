@@ -143,6 +143,25 @@ public class PlayerInventory : NetworkBehaviour
         GetActiveWeapon()?.Reload();
     }
 
+    public void PublishShotEffect(WeaponBase weapon)
+    {
+        if (!IsServer || !IsSpawned || GetActiveWeapon() != weapon || !weapon.HasMuzzleFlash) return;
+
+        PlayMuzzleFlashClientRpc(activeSlotIndex);
+    }
+
+    [ClientRpc(Delivery = RpcDelivery.Unreliable)]
+    private void PlayMuzzleFlashClientRpc(int slotIndex)
+    {
+        if (slotIndex < 0 || slotIndex >= maxSlots) return;
+
+        WeaponBase weapon = weaponSlots[slotIndex];
+        if (weapon != null)
+        {
+            weapon.PlayMuzzleFlash();
+        }
+    }
+
     public void PublishAmmo(WeaponBase weapon)
     {
         if (!IsServer || !CanUseWeapon || GetActiveWeapon() != weapon) return;

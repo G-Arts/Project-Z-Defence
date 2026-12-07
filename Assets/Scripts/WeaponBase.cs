@@ -23,6 +23,9 @@ public abstract class WeaponBase : MonoBehaviour
     public bool isReloading { get; protected set; } = false; // Þarjör dolduruluyor mu?
     private Coroutine reloadCoroutine;
 
+    [Header("Namlu Efekti")]
+    [SerializeField] private ParticleSystem muzzleFlash;
+
     private float nextFireTime;
     private float nextShotRequestTime;
 
@@ -56,6 +59,16 @@ public abstract class WeaponBase : MonoBehaviour
         return true;
     }
 
+    public bool HasMuzzleFlash => muzzleFlash != null;
+
+    public void PlayMuzzleFlash()
+    {
+        if (muzzleFlash != null && muzzleFlash.gameObject.activeInHierarchy)
+        {
+            muzzleFlash.Emit(1);
+        }
+    }
+
     public void Shoot(Vector3 aimDirection)
     {
         if (ownerInventory == null || !ownerInventory.IsServer) return;
@@ -65,6 +78,7 @@ public abstract class WeaponBase : MonoBehaviour
         currentAmmo--;
         Fire(aimDirection);
         ownerInventory.PublishAmmo(this);
+        ownerInventory.PublishShotEffect(this);
     }
 
     protected abstract void Fire(Vector3 aimDirection);
