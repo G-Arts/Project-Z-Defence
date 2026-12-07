@@ -1,9 +1,13 @@
+using System.Collections.Generic;
 using UnityEngine;
 using Unity.Netcode;
 using Unity.Netcode.Transports.UTP;
 
 public class NetworkConnectionManager : MonoBehaviour
 {
+    private const string HostListenAddress = "0.0.0.0";
+    private readonly Dictionary<ulong, int> spawnSlotsByClient = new Dictionary<ulong, int>();
+
     public static NetworkConnectionManager Instance { get; private set; }
 
     [Header("Bağlantı Ayarları")]
@@ -78,7 +82,11 @@ public class NetworkConnectionManager : MonoBehaviour
 
         response.Approved = true;
         response.CreatePlayerObject = NetworkManager.Singleton.NetworkConfig.PlayerPrefab != null;
-        response.Position = GetSpawnPosition(request.ClientNetworkId);
+        if (response.CreatePlayerObject)
+        {
+            AssignSpawnSlot(request.ClientNetworkId);
+            response.Position = GetSpawnPosition(request.ClientNetworkId);
+        }
         response.Rotation = Quaternion.identity;
     }
 
@@ -87,8 +95,28 @@ public class NetworkConnectionManager : MonoBehaviour
         if (spawnPositions == null || spawnPositions.Length == 0)
             return new Vector3(0f, 2f, 0f);
 
-        int index = (int)(clientId % (ulong)spawnPositions.Length);
+        int index = spawnSlotsByClient.TryGetValue(clientId, out int assignedSlot)
+            ? assignedSlot
+            : (int)(clientId % (ulong)spawnPositions.Length);
         return spawnPositions[index];
+    }
+
+    private void AssignSpawnSlot(ulong clientId)
+    {
+        if (spawnPositions == null || spawnPositions.Length == 0) return;
+
+        int preferredSlot = (int)(clientId % (ulong)spawnPositions.Length);
+        for (int offset = 0; offset < spawnPositions.Length; offset++)
+        {
+            int slot = (preferredSlot + offset) % spawnPositions.Length;
+            if (!spawnSlotsByClient.ContainsValue(slot))
+            {
+                spawnSlotsByClient[clientId] = slot;
+                return;
+            }
+        }
+
+        spawnSlotsByClient[clientId] = preferredSlot;
     }
 
     public void SetLobbyCameraActive(bool isActive)
@@ -108,10 +136,11 @@ public class NetworkConnectionManager : MonoBehaviour
     {
         if (NetworkManager.Singleton == null || NetworkManager.Singleton.IsListening) return;
 
-        ConfigureTransport(defaultAddress, defaultPort);
+        spawnSlotsByClient.Clear();
+        ConfigureTransport(defaultAddress, defaultPort, HostListenAddress);
         bool started = NetworkManager.Singleton.StartHost();
         Debug.Log(started
-            ? $"<color=green>[Network]</color> Host başlatıldı ({defaultAddress}:{defaultPort})."
+            ? $"<color=green>[Network]</color> Host başlatıldı ({HostListenAddress}:{defaultPort})."
             : "<color=red>[Network]</color> Host başlatılamadı!");
     }
 
@@ -136,12 +165,12 @@ public class NetworkConnectionManager : MonoBehaviour
         Debug.Log("<color=yellow>[Network]</color> Bağlantı sonlandırıldı.");
     }
 
-    private void ConfigureTransport(string address, ushort port)
+    private void ConfigureTransport(string address, ushort port, string listenAddress = null)
     {
         UnityTransport transport = NetworkManager.Singleton.GetComponent<UnityTransport>();
         if (transport != null)
         {
-            transport.SetConnectionData(address, port);
+            transport.SetConnectionData(address, port, listenAddress);
         }
     }
 
@@ -153,6 +182,8 @@ public class NetworkConnectionManager : MonoBehaviour
 
     private void HandleClientDisconnected(ulong clientId)
     {
+        spawnSlotsByClient.Remove(clientId);
+
         string reason = NetworkManager.Singleton != null ? NetworkManager.Singleton.DisconnectReason : "";
         Debug.Log($"<color=yellow>[Network]</color> Oyuncu ayrıldı. ClientId: {clientId} | Sebep: {(string.IsNullOrEmpty(reason) ? "Normal çıkış" : reason)}");
 
