@@ -25,6 +25,8 @@ public abstract class WeaponBase : MonoBehaviour
 
     [Header("Namlu Efekti")]
     [SerializeField] private ParticleSystem muzzleFlash;
+    [SerializeField] private Transform muzzleAnchor;
+    [SerializeField] private Material muzzleFlashMaterial;
 
     private float nextFireTime;
     private float nextShotRequestTime;
@@ -47,6 +49,40 @@ public abstract class WeaponBase : MonoBehaviour
     public virtual void Initialize()
     {
         currentAmmo = magazineSize;
+
+        if (muzzleFlash == null && muzzleAnchor != null && muzzleFlashMaterial != null)
+        {
+            CreateMuzzleFlash();
+        }
+    }
+
+    private void CreateMuzzleFlash()
+    {
+        GameObject effect = new GameObject("MuzzleFlash");
+        effect.SetActive(false);
+        effect.transform.SetParent(muzzleAnchor, false);
+
+        muzzleFlash = effect.AddComponent<ParticleSystem>();
+        ParticleSystem.MainModule main = muzzleFlash.main;
+        main.loop = true;
+        main.playOnAwake = false;
+        main.startLifetime = 0.045f;
+        main.startSpeed = 0f;
+        main.startSize = 0.18f;
+        main.startColor = new Color(1f, 0.76f, 0.28f);
+        main.gravityModifier = 0f;
+        main.maxParticles = 4;
+        main.simulationSpace = ParticleSystemSimulationSpace.Local;
+
+        ParticleSystem.EmissionModule emission = muzzleFlash.emission;
+        emission.enabled = false;
+        ParticleSystem.ShapeModule shape = muzzleFlash.shape;
+        shape.enabled = false;
+
+        ParticleSystemRenderer particleRenderer = effect.GetComponent<ParticleSystemRenderer>();
+        particleRenderer.renderMode = ParticleSystemRenderMode.Billboard;
+        particleRenderer.sharedMaterial = muzzleFlashMaterial;
+        effect.SetActive(true);
     }
 
     public bool CanSendShotRequest()
@@ -65,6 +101,11 @@ public abstract class WeaponBase : MonoBehaviour
     {
         if (muzzleFlash != null && muzzleFlash.gameObject.activeInHierarchy)
         {
+            if (!muzzleFlash.isPlaying)
+            {
+                muzzleFlash.Play(false);
+            }
+
             muzzleFlash.Emit(1);
         }
     }

@@ -363,6 +363,8 @@ MonoBehaviour:
   reloadTime: 2
   hasInfiniteAmmo: 1
   ownerInventory: {fileID: 0}
+  muzzleAnchor: {fileID: 7034224698268932524}
+  muzzleFlashMaterial: {fileID: 2100000, guid: fe71a70ca4af4cd7b68381687dd41dbe, type: 2}
   hitMask:
     serializedVersion: 2
     m_Bits: 4294967295
