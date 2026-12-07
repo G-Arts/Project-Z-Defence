@@ -24,6 +24,7 @@ public class PlayerInventory : NetworkBehaviour
 
     public int ActiveSlotIndex => activeSlotIndex;
     public Camera PlayerCamera => playerCamera;
+    private bool CanUseWeapon => IsSpawned && (playerHealth == null || !playerHealth.IsDead.Value);
 
     public event Action<int> OnActiveSlotChanged;
     public event Action<int, string, Sprite> OnSlotDataChanged;
@@ -77,20 +78,91 @@ public class PlayerInventory : NetworkBehaviour
 
     public void ExecuteShoot()
     {
-        WeaponBase activeWeapon = GetActiveWeapon();
-        if (activeWeapon != null)
+        if (!IsOwner || !CanUseWeapon || playerCamera == null) return;
+
+        WeaponBase weapon = GetActiveWeapon();
+        if (weapon == null) return;
+
+        Vector3 aimDirection = playerCamera.transform.forward;
+        if (IsServer)
         {
-            activeWeapon.Shoot();
+            TryShootOnServer(activeSlotIndex, aimDirection);
+        }
+        else if (weapon.CanSendShotRequest())
+        {
+            ShootServerRpc(activeSlotIndex, aimDirection);
         }
     }
 
     public void ExecuteReload()
     {
-        WeaponBase activeWeapon = GetActiveWeapon();
-        if (activeWeapon != null)
+        if (!IsOwner || !CanUseWeapon || GetActiveWeapon() == null) return;
+
+        if (IsServer)
         {
-            activeWeapon.Reload();
+            TryReloadOnServer(activeSlotIndex);
         }
+        else
+        {
+            ReloadServerRpc(activeSlotIndex);
+        }
+    }
+
+    [ServerRpc]
+    private void ShootServerRpc(int slotIndex, Vector3 aimDirection)
+    {
+        TryShootOnServer(slotIndex, aimDirection);
+    }
+
+    private void TryShootOnServer(int slotIndex, Vector3 aimDirection)
+    {
+        if (!CanUseWeapon || slotIndex != activeSlotIndex || playerCamera == null) return;
+
+        float squaredLength = aimDirection.sqrMagnitude;
+        if (!(squaredLength > 0.5f && squaredLength < 1.5f)) return;
+
+        GetActiveWeapon()?.Shoot(aimDirection.normalized);
+    }
+
+    [ServerRpc]
+    private void ReloadServerRpc(int slotIndex)
+    {
+        TryReloadOnServer(slotIndex);
+    }
+
+    private void TryReloadOnServer(int slotIndex)
+    {
+        if (!CanUseWeapon || slotIndex != activeSlotIndex) return;
+
+        GetActiveWeapon()?.Reload();
+    }
+
+    public void PublishAmmo(WeaponBase weapon)
+    {
+        if (!IsServer || !CanUseWeapon || GetActiveWeapon() != weapon) return;
+
+        if (IsOwner)
+        {
+            NotifySlotDataChanged(activeSlotIndex);
+        }
+        else
+        {
+            UpdateAmmoRpc(activeSlotIndex, weapon.currentAmmo, weapon.totalAmmoReserve);
+        }
+    }
+
+    [Rpc(SendTo.Owner)]
+    private void UpdateAmmoRpc(int slotIndex, int currentAmmo, int totalAmmoReserve, RpcParams rpcParams = default)
+    {
+        if (rpcParams.Receive.SenderClientId != Unity.Netcode.NetworkManager.ServerClientId ||
+            slotIndex < 0 || slotIndex >= maxSlots) return;
+
+        WeaponBase weapon = weaponSlots[slotIndex];
+        if (weapon == null) return;
+
+        weapon.currentAmmo = currentAmmo;
+        weapon.totalAmmoReserve = totalAmmoReserve;
+        NotifySlotDataChanged(slotIndex);
     }
 
     public void NextSlot()
@@ -157,8 +229,7 @@ public class PlayerInventory : NetworkBehaviour
         NotifyWeaponDataChanged();
     }
 
-    [ServerRpc]
-    public void FireRaycastServerRpc(
+    public void ResolveShot(
         Vector3 camPos,
         Vector3 camForward,
         Vector3 firePointPos,
@@ -169,7 +240,7 @@ public class PlayerInventory : NetworkBehaviour
         int pelletCount,
         float spreadAngle)
     {
-        if (playerHealth != null && playerHealth.IsDead.Value) return;
+        if (!IsServer || !CanUseWeapon) return;
 
         LayerMask mask = hitMaskValue;
         Vector3 targetPoint;
@@ -301,16 +372,22 @@ public class PlayerInventory : NetworkBehaviour
     {
         for (int i = 0; i < maxSlots; i++)
         {
-            WeaponBase weapon = weaponSlots[i];
-            if (weapon != null)
-            {
-                string ammoStr = weapon.hasInfiniteAmmo ? "∞" : $"{weapon.currentAmmo} / {weapon.totalAmmoReserve}";
-                OnSlotDataChanged?.Invoke(i, ammoStr, weapon.weaponIcon);
-            }
-            else
-            {
-                OnSlotDataChanged?.Invoke(i, "", null);
-            }
+            NotifySlotDataChanged(i);
         }
+    }
+
+    private void NotifySlotDataChanged(int index)
+    {
+        if (OnSlotDataChanged == null) return;
+
+        WeaponBase weapon = weaponSlots[index];
+        if (weapon == null)
+        {
+            OnSlotDataChanged.Invoke(index, "", null);
+            return;
+        }
+
+        string ammo = weapon.hasInfiniteAmmo ? "∞" : $"{weapon.currentAmmo} / {weapon.totalAmmoReserve}";
+        OnSlotDataChanged.Invoke(index, ammo, weapon.weaponIcon);
     }
 }
