@@ -31,50 +31,22 @@ public class Shotgun : WeaponBase
 
     protected virtual void PerformShotgunBlast()
     {
-        Camera mainCam = Camera.main;
-        if (mainCam == null) return;
+        Camera playerCam = (ownerInventory != null && ownerInventory.PlayerCamera != null)
+            ? ownerInventory.PlayerCamera
+            : Camera.main;
 
-        Vector3 rayOrigin = mainCam.transform.position;
-        Vector3 rayDirection = mainCam.transform.forward;
-
-        // Ekran merkezinden hedef noktasını belirle
-        Vector3 targetPoint;
-        if (Physics.Raycast(rayOrigin, rayDirection, out RaycastHit screenCenterHit, range, hitMask))
-        {
-            targetPoint = screenCenterHit.point;
-        }
-        else
-        {
-            targetPoint = rayOrigin + (rayDirection * range);
-        }
+        if (playerCam == null || ownerInventory == null) return;
 
         Transform shootOrigin = firePoint != null ? firePoint : transform;
-
-        // Her saçma için ayrı raycast at
-        for (int i = 0; i < pelletCount; i++)
-        {
-            Vector3 directionToTarget = (targetPoint - shootOrigin.position).normalized;
-
-            // Rastgele sapma uygula
-            Vector2 randomSpread = Random.insideUnitCircle * spreadAngle;
-            Quaternion spreadRotation = Quaternion.Euler(randomSpread.y, randomSpread.x, 0f);
-            Vector3 spreadDirection = spreadRotation * directionToTarget;
-
-            if (Physics.Raycast(shootOrigin.position, spreadDirection, out RaycastHit shotHit, range, hitMask))
-            {
-                Debug.Log($"[{weaponName}] Saçma #{i + 1} vurulan obje: {shotHit.collider.name}");
-
-                Target enemyTarget = shotHit.collider.GetComponent<Target>();
-                if (enemyTarget != null)
-                {
-                    enemyTarget.TakeDamage(damage);
-                }
-
-                if (shotHit.rigidbody != null)
-                {
-                    shotHit.rigidbody.AddForce(-shotHit.normal * impactForce, ForceMode.Impulse);
-                }
-            }
-        }
+        ownerInventory.FireRaycastServerRpc(
+            playerCam.transform.position,
+            playerCam.transform.forward,
+            shootOrigin.position,
+            damage,
+            range,
+            impactForce,
+            hitMask.value,
+            pelletCount,
+            spreadAngle);
     }
 }

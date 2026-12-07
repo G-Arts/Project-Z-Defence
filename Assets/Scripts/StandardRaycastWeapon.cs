@@ -2,7 +2,7 @@ using UnityEngine;
 
 public class StandardRaycastWeapon : WeaponBase
 {
-    [Header("Raycast Silah Ayarlarý")]
+    [Header("Raycast Silah AyarlarÄ±")]
     [SerializeField] protected LayerMask hitMask = ~0;
     [SerializeField] protected Transform firePoint;
 
@@ -12,7 +12,7 @@ public class StandardRaycastWeapon : WeaponBase
 
         if (currentAmmo <= 0)
         {
-            Debug.Log($"[{weaponName}] Þarjör bitti! R tuþuna basarak þarjör deðiþtirin.");
+            Debug.Log($"[{weaponName}] ÅžarjÃ¶r bitti! R tuÅŸuna basarak ÅŸarjÃ¶r deÄŸiÅŸtirin.");
             return;
         }
 
@@ -29,40 +29,22 @@ public class StandardRaycastWeapon : WeaponBase
 
     protected virtual void PerformHybridShootRaycast()
     {
-        Camera mainCam = Camera.main;
-        if (mainCam == null) return;
+        Camera playerCam = (ownerInventory != null && ownerInventory.PlayerCamera != null)
+            ? ownerInventory.PlayerCamera
+            : Camera.main;
 
-        Vector3 rayOrigin = mainCam.transform.position;
-        Vector3 rayDirection = mainCam.transform.forward;
-
-        Vector3 targetPoint;
-
-        if (Physics.Raycast(rayOrigin, rayDirection, out RaycastHit screenCenterHit, range, hitMask))
-        {
-            targetPoint = screenCenterHit.point;
-        }
-        else
-        {
-            targetPoint = rayOrigin + (rayDirection * range);
-        }
+        if (playerCam == null || ownerInventory == null) return;
 
         Transform shootOrigin = firePoint != null ? firePoint : transform;
-        Vector3 directionToTarget = (targetPoint - shootOrigin.position).normalized;
-
-        if (Physics.Raycast(shootOrigin.position, directionToTarget, out RaycastHit shotHit, range, hitMask))
-        {
-            Debug.Log($"[{weaponName}] Vurulan Obje: {shotHit.collider.name}");
-
-            Target enemyTarget = shotHit.collider.GetComponent<Target>();
-            if (enemyTarget != null)
-            {
-                enemyTarget.TakeDamage(damage);
-            }
-
-            if (shotHit.rigidbody != null)
-            {
-                shotHit.rigidbody.AddForce(-shotHit.normal * impactForce, ForceMode.Impulse);
-            }
-        }
+        ownerInventory.FireRaycastServerRpc(
+            playerCam.transform.position,
+            playerCam.transform.forward,
+            shootOrigin.position,
+            damage,
+            range,
+            impactForce,
+            hitMask.value,
+            1,
+            0f);
     }
 }

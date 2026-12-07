@@ -1,26 +1,26 @@
 using UnityEngine;
+using Unity.Netcode;
 
 [RequireComponent(typeof(CharacterController))]
-public class PlayerMovement : MonoBehaviour
+public class PlayerMovement : NetworkBehaviour
 {
-    [Header("Hareket Ayarlarý")]
+    [Header("Hareket AyarlarÄ±")]
     [SerializeField] private float walkSpeed = 6f;
     [SerializeField] private float sprintSpeed = 10f;
     [SerializeField] private float gravity = -19.62f;
     [SerializeField] private float jumpHeight = 1.5f;
 
-    [Header("Zemin Kontrolü")]
+    [Header("Zemin KontrolÃ¼")]
     [SerializeField] private Transform groundCheck;
     [SerializeField] private float groundDistance = 0.4f;
     [SerializeField] private LayerMask groundMask;
 
-    [Header("Enerji (Stamina) Ayarlarý")]
+    [Header("Enerji (Stamina) AyarlarÄ±")]
     [SerializeField] private float maxStamina = 100f;
     [SerializeField] private float staminaDrainRate = 20f;
     [SerializeField] private float staminaRegenRate = 10f;
     [SerializeField] private float sprintStaminaThreshold = 10f;
 
-    // Ýç Deðiþkenler (Girdiler PlayerInputHandler tarafýndan beslenir)
     private Vector2 moveInput;
     private bool isSprinting;
     private bool jumpRequested;
@@ -31,15 +31,16 @@ public class PlayerMovement : MonoBehaviour
     private Vector3 velocity;
 
     private CharacterController controller;
+    private PlayerHealth playerHealth;
 
     private void Awake()
     {
         controller = GetComponent<CharacterController>();
+        playerHealth = GetComponent<PlayerHealth>();
         currentSpeed = walkSpeed;
         currentStamina = maxStamina;
     }
 
-    // --- PLAYERINPUTHANDLER TARAFINDAN ÇAÐRILAN GÝRDÝ METOTLARI ---
     public void SetMoveInput(Vector2 input)
     {
         moveInput = input;
@@ -58,11 +59,19 @@ public class PlayerMovement : MonoBehaviour
         }
     }
 
+    public void ResetVelocity()
+    {
+        velocity = Vector3.zero;
+        jumpRequested = false;
+    }
+
     private void Update()
     {
-        if (groundCheck == null) return;
+        if (!IsOwner) return;
+        if (groundCheck == null || controller == null || !controller.enabled) return;
+        if (playerHealth != null && playerHealth.IsDead.Value) return;
 
-        // 1. Zemin Kontrolü
+        // 1. Zemin KontrolÃ¼
         isGrounded = Physics.CheckSphere(groundCheck.position, groundDistance, groundMask);
 
         if (isGrounded && velocity.y < 0)
@@ -70,7 +79,7 @@ public class PlayerMovement : MonoBehaviour
             velocity.y = -2f;
         }
 
-        // 2. Enerji ve Koþma Mantýðý
+        // 2. Enerji ve KoÅŸma MantÄ±ÄŸÄ±
         bool isMoving = moveInput.sqrMagnitude > 0.01f;
 
         if (isSprinting && isMoving && isGrounded && currentStamina > sprintStaminaThreshold)
@@ -95,14 +104,14 @@ public class PlayerMovement : MonoBehaviour
         Vector3 move = transform.right * moveInput.x + transform.forward * moveInput.y;
         controller.Move(move * currentSpeed * Time.deltaTime);
 
-        // 4. Zýplama Uygulama
+        // 4. ZÄ±plama Uygulama
         if (jumpRequested)
         {
             velocity.y = Mathf.Sqrt(jumpHeight * -2f * gravity);
             jumpRequested = false;
         }
 
-        // 5. Yerçekimi Uygulama
+        // 5. YerÃ§ekimi Uygulama
         velocity.y += gravity * Time.deltaTime;
         controller.Move(velocity * Time.deltaTime);
     }

@@ -1,20 +1,23 @@
 using System.Collections;
 using UnityEngine;
+using Unity.Netcode;
 
-public class Target : MonoBehaviour
+public class Target : NetworkBehaviour
 {
-    [Header("Zombi/Hedef Özellikleri (Her tür için ayrý ayarlanabilir)")]
-    [SerializeField] private float maxHealth = 50f;         // Bu zombinin caný
-    [SerializeField] private int goldReward = 10;           // Öldüðünde vereceði altýn
-    [SerializeField] private float damageToCenter = 10f;    // Merkeze ulaþtýðýnda vereceði hasar
-
-    private float currentHealth;
+    [Header("Zombi/Hedef Ã–zellikleri")]
+    [SerializeField] private float maxHealth = 50f;
+    [SerializeField] private int goldReward = 10;
+    [SerializeField] private float damageToCenter = 10f;
 
     [Header("Hit Effect Settings")]
     [SerializeField] private Renderer targetRenderer;
     [SerializeField] private Color hitColor = Color.white;
     [SerializeField] private float flashDuration = 0.1f;
 
+    private NetworkVariable<float> currentHealth = new NetworkVariable<float>(
+        50f, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
+
+    private bool isDead = false;
     private Color originalColor;
     private Coroutine flashCoroutine;
 
@@ -31,10 +34,14 @@ public class Target : MonoBehaviour
         }
     }
 
-    private void OnEnable()
+    public override void OnNetworkSpawn()
     {
-        // Havuzdan her çýktýðýnda bu türe özel can ile baþlar
-        currentHealth = maxHealth;
+        isDead = false;
+
+        if (IsServer)
+        {
+            currentHealth.Value = maxHealth;
+        }
 
         if (targetRenderer != null)
         {
@@ -42,25 +49,30 @@ public class Target : MonoBehaviour
         }
     }
 
-    public void TakeDamage(float amount)
+    public void TakeDamage(float amount, ulong attackerClientId = ulong.MaxValue)
     {
-        currentHealth -= amount;
-        currentHealth = Mathf.Clamp(currentHealth, 0f, maxHealth);
+        if (!IsServer || isDead || amount <= 0f) return;
 
-        // Vurulma efektini tetikle
-        if (targetRenderer != null)
-        {
-            if (flashCoroutine != null)
-            {
-                StopCoroutine(flashCoroutine);
-            }
-            flashCoroutine = StartCoroutine(FlashRoutine());
-        }
+        currentHealth.Value = Mathf.Clamp(currentHealth.Value - amount, 0f, maxHealth);
+        TriggerHitFlashClientRpc();
 
-        if (currentHealth <= 0f)
+        if (currentHealth.Value <= 0f)
         {
-            Die();
+            isDead = true;
+            DieServer(attackerClientId);
         }
+    }
+
+    [ClientRpc]
+    private void TriggerHitFlashClientRpc()
+    {
+        if (targetRenderer == null || !gameObject.activeInHierarchy) return;
+
+        if (flashCoroutine != null)
+        {
+            StopCoroutine(flashCoroutine);
+        }
+        flashCoroutine = StartCoroutine(FlashRoutine());
     }
 
     private IEnumerator FlashRoutine()
@@ -70,32 +82,55 @@ public class Target : MonoBehaviour
         targetRenderer.material.color = originalColor;
     }
 
-    private void Die()
+    private void DieServer(ulong attackerClientId)
     {
-        if (flashCoroutine != null)
+        if (attackerClientId != ulong.MaxValue &&
+            NetworkManager.Singleton != null &&
+            NetworkManager.Singleton.ConnectedClients.TryGetValue(attackerClientId, out NetworkClient client) &&
+            client.PlayerObject != null)
         {
-            StopCoroutine(flashCoroutine);
-            targetRenderer.material.color = originalColor;
+            PlayerEconomy economy = client.PlayerObject.GetComponent<PlayerEconomy>();
+            if (economy != null)
+            {
+                economy.AddGold(goldReward);
+            }
         }
 
-        // GameManager'a bu zombiye özel altýn ödülünü bildiriyoruz
-        if (GameManager.Instance != null)
-        {
-            GameManager.Instance.AddGold(goldReward);
-        }
-
-        // Object Pooling uyumlu: Pasif yap
-        gameObject.SetActive(false);
+        DespawnToPool();
     }
 
-    // Zombi merkeze ulaþtýðýnda bu fonksiyon çaðrýlacak ve kendi hasar miktarýný merkeze iþleyecek
     public void ReachCenter()
     {
+        if (!IsServer || isDead) return;
+
+        isDead = true;
+
         if (GameManager.Instance != null)
         {
             GameManager.Instance.DamageBase(damageToCenter);
         }
 
-        gameObject.SetActive(false); // Merkeze varýnca da havuz için pasif yap
+        DespawnToPool();
+    }
+
+    private void DespawnToPool()
+    {
+        if (flashCoroutine != null)
+        {
+            StopCoroutine(flashCoroutine);
+            flashCoroutine = null;
+        }
+
+        if (targetRenderer != null)
+        {
+            targetRenderer.material.color = originalColor;
+        }
+
+        if (NetworkObject != null && NetworkObject.IsSpawned)
+        {
+            NetworkObject.Despawn(false);
+        }
+
+        gameObject.SetActive(false);
     }
 }

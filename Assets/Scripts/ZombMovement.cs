@@ -1,38 +1,49 @@
 using UnityEngine;
+using Unity.Netcode;
 
 [RequireComponent(typeof(Rigidbody))]
-public class ZombMovement : MonoBehaviour
+public class ZombMovement : NetworkBehaviour
 {
-    [Header("Hareket Ayarlarý")]
+    [Header("Hareket AyarlarÄ±")]
     public float moveSpeed = 3.5f;
 
     private Transform targetTransform;
-    private float stoppingDistance = 3.0f;  // Merkezden otomatik alýnacak
+    private float stoppingDistance = 3.0f;
     private bool isMoving = false;
     private Rigidbody rb;
 
-    void Awake()
+    private void Awake()
     {
         rb = GetComponent<Rigidbody>();
         rb.freezeRotation = true;
     }
 
+    public override void OnNetworkSpawn()
+    {
+        // Fizik simÃ¼lasyonu yalnÄ±zca sunucuda Ã§alÄ±ÅŸsÄ±n, client'lar NetworkTransform ile izler
+        if (rb != null)
+        {
+            rb.isKinematic = !IsServer;
+        }
+    }
+
     public void SetTarget(Transform newTarget)
     {
+        if (!IsServer) return;
+
         targetTransform = newTarget;
         isMoving = true;
 
         if (targetTransform != null)
         {
-            // MERKEZDEKÝ YARIÇAPI OTOMATÝK OKU
             CenterBase centerBase = targetTransform.GetComponent<CenterBase>();
             if (centerBase != null)
             {
-                stoppingDistance = centerBase.Radius; // Artýk merkezde ne yazýyorsa o geçerli!
+                stoppingDistance = centerBase.Radius;
             }
 
             Vector3 direction = (targetTransform.position - transform.position).normalized;
-            direction.y = 0;
+            direction.y = 0f;
 
             if (direction != Vector3.zero)
             {
@@ -41,25 +52,23 @@ public class ZombMovement : MonoBehaviour
         }
     }
 
-    void FixedUpdate()
+    private void FixedUpdate()
     {
-        if (!isMoving || targetTransform == null) return;
+        if (!IsServer || !isMoving || targetTransform == null) return;
 
         Vector3 targetPosition = targetTransform.position;
         targetPosition.y = transform.position.y;
 
-        // Hedefe doðru ilerlet
         Vector3 newPosition = Vector3.MoveTowards(rb.position, targetPosition, moveSpeed * Time.fixedDeltaTime);
         rb.MovePosition(newPosition);
 
-        // Merkezden gelen yarýçap mesafesine girip girmediðini kontrol et
         if (Vector3.Distance(rb.position, targetPosition) <= stoppingDistance)
         {
             ReachCenter();
         }
     }
 
-    void ReachCenter()
+    private void ReachCenter()
     {
         isMoving = false;
 
@@ -70,6 +79,8 @@ public class ZombMovement : MonoBehaviour
         }
         else
         {
+            if (NetworkObject != null && NetworkObject.IsSpawned)
+                NetworkObject.Despawn(false);
             gameObject.SetActive(false);
         }
     }

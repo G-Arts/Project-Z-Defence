@@ -1,12 +1,14 @@
 using UnityEngine;
 using System;
+using Unity.Netcode;
 
-public class PlayerInventory : MonoBehaviour
+public class PlayerInventory : NetworkBehaviour
 {
     [Header("Envanter Ayarları")]
     [SerializeField] private int maxSlots = 5;
     [SerializeField] private Transform weaponHolderTransform;
     [SerializeField] private Transform dropPoint;
+    [SerializeField] private Camera playerCamera;
 
     [Header("Başlangıç Silahları (Opsiyonel)")]
     [SerializeField] private WeaponData startingWeaponData;
@@ -15,6 +17,10 @@ public class PlayerInventory : MonoBehaviour
     private WeaponBase[] weaponSlots;
     private GameObject[] instantiatedWeaponObjects;
     private int activeSlotIndex = 0;
+    private PlayerHealth playerHealth;
+
+    public int ActiveSlotIndex => activeSlotIndex;
+    public Camera PlayerCamera => playerCamera;
 
     public event Action<int> OnActiveSlotChanged;
     public event Action<int, string, Sprite> OnSlotDataChanged;
@@ -23,9 +29,15 @@ public class PlayerInventory : MonoBehaviour
     {
         weaponSlots = new WeaponBase[maxSlots];
         instantiatedWeaponObjects = new GameObject[maxSlots];
+        playerHealth = GetComponent<PlayerHealth>();
+
+        if (playerCamera == null)
+        {
+            playerCamera = GetComponentInChildren<Camera>(true);
+        }
     }
 
-    private void Start()
+    public override void OnNetworkSpawn()
     {
         if (startingWeaponData != null)
         {
@@ -38,9 +50,16 @@ public class PlayerInventory : MonoBehaviour
         }
 
         SwitchSlot(0);
-    }
 
-    // --- PLAYERINPUTHANDLER TARAFINDAN ÇAĞRILAN METOTLAR ---
+        if (IsOwner)
+        {
+            InventoryUI ui = FindFirstObjectByType<InventoryUI>();
+            if (ui != null)
+            {
+                ui.BindInventory(this);
+            }
+        }
+    }
 
     public WeaponBase GetActiveWeapon()
     {
@@ -95,6 +114,93 @@ public class PlayerInventory : MonoBehaviour
 
         OnActiveSlotChanged?.Invoke(activeSlotIndex);
         NotifyWeaponDataChanged();
+    }
+
+    [ServerRpc]
+    public void FireRaycastServerRpc(
+        Vector3 camPos,
+        Vector3 camForward,
+        Vector3 firePointPos,
+        float damage,
+        float range,
+        float impactForce,
+        int hitMaskValue,
+        int pelletCount,
+        float spreadAngle)
+    {
+        if (playerHealth != null && playerHealth.IsDead.Value) return;
+
+        LayerMask mask = hitMaskValue;
+        Vector3 targetPoint;
+
+        if (FindClosestHitIgnoringSelf(camPos, camForward, range, mask, out RaycastHit screenCenterHit))
+        {
+            targetPoint = screenCenterHit.point;
+        }
+        else
+        {
+            targetPoint = camPos + (camForward * range);
+        }
+
+        Vector3 baseDirection = (targetPoint - firePointPos).normalized;
+        int shots = Mathf.Max(1, pelletCount);
+
+        for (int i = 0; i < shots; i++)
+        {
+            Vector3 shotDirection = baseDirection;
+            if (spreadAngle > 0f)
+            {
+                Vector2 randomSpread = UnityEngine.Random.insideUnitCircle * spreadAngle;
+                Quaternion spreadRot = Quaternion.Euler(randomSpread.y, randomSpread.x, 0f);
+                shotDirection = spreadRot * baseDirection;
+            }
+
+            if (FindClosestHitIgnoringSelf(firePointPos, shotDirection, range, mask, out RaycastHit shotHit))
+            {
+                Target enemyTarget = shotHit.collider.GetComponentInParent<Target>();
+                if (enemyTarget != null)
+                {
+                    enemyTarget.TakeDamage(damage, OwnerClientId);
+                }
+                else
+                {
+                    PlayerHealth otherPlayer = shotHit.collider.GetComponentInParent<PlayerHealth>();
+                    if (otherPlayer != null && otherPlayer != playerHealth &&
+                        GameManager.Instance != null && GameManager.Instance.IsFriendlyFireEnabled)
+                    {
+                        otherPlayer.TakeDamage(damage);
+                    }
+                }
+
+                if (shotHit.rigidbody != null)
+                {
+                    shotHit.rigidbody.AddForce(-shotHit.normal * impactForce, ForceMode.Impulse);
+                }
+            }
+        }
+    }
+
+    private bool FindClosestHitIgnoringSelf(Vector3 origin, Vector3 direction, float maxDistance, LayerMask mask, out RaycastHit closestHit)
+    {
+        RaycastHit[] hits = Physics.RaycastAll(origin, direction, maxDistance, mask);
+        closestHit = default;
+        float minDistance = float.MaxValue;
+        bool found = false;
+
+        foreach (RaycastHit hit in hits)
+        {
+            if (hit.collider == null || hit.collider.transform.IsChildOf(transform))
+                continue;
+
+            if (hit.distance < minDistance)
+            {
+                minDistance = hit.distance;
+                closestHit = hit;
+                found = true;
+            }
+        }
+
+        return found;
     }
 
     public bool SpawnAndAddWeapon(WeaponData data)

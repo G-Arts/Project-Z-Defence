@@ -1,25 +1,35 @@
 using UnityEngine;
 using TMPro;
+using Unity.Netcode;
 
-public class GameManager : MonoBehaviour
+public class GameManager : NetworkBehaviour
 {
-    public static GameManager Instance;
+    public static GameManager Instance { get; private set; }
 
-    [Header("Merkez (Base) Can Ayarlar�")]
-    [SerializeField] private float maxBaseHealth = 500f; // Inspector'dan kolayca ayarlanabilir
-    private float currentBaseHealth;
+    [Header("Merkez (Base) Can Ayarları")]
+    [SerializeField] private float maxBaseHealth = 500f;
 
-    [Header("Para (Alt�n) Ayarlar�")]
-    [SerializeField] private int totalGold = 0;
-
-    [Header("UI (Aray�z) Ba�lant�lar�")]
-    [SerializeField] private TextMeshProUGUI healthText;
-    [SerializeField] private TextMeshProUGUI goldText;
+    [Header("Oyun Kuralları")]
+    [SerializeField] private bool defaultFriendlyFire = false;
 
     [Header("Performans Ayarları")]
     [SerializeField] private int targetFrameRate = 90;
 
-    private bool isGameOver = false;
+    [Header("UI (Arayüz) Bağlantıları")]
+    [SerializeField] private TextMeshProUGUI healthText;
+    [SerializeField] private TextMeshProUGUI goldText;
+
+    private NetworkVariable<float> currentBaseHealth = new NetworkVariable<float>(
+        500f, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
+
+    private NetworkVariable<bool> isGameOver = new NetworkVariable<bool>(
+        false, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
+
+    private NetworkVariable<bool> friendlyFireEnabled = new NetworkVariable<bool>(
+        false, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
+
+    public bool IsGameOver => isGameOver.Value;
+    public bool IsFriendlyFireEnabled => friendlyFireEnabled.Value;
 
     private void Awake()
     {
@@ -33,58 +43,77 @@ public class GameManager : MonoBehaviour
             return;
         }
 
-        currentBaseHealth = maxBaseHealth;
         QualitySettings.vSyncCount = 0;
         Application.targetFrameRate = targetFrameRate;
     }
 
-    void Start()
+    public override void OnNetworkSpawn()
     {
-        UpdateUI();
+        if (IsServer)
+        {
+            currentBaseHealth.Value = maxBaseHealth;
+            isGameOver.Value = false;
+            friendlyFireEnabled.Value = defaultFriendlyFire;
+        }
+
+        currentBaseHealth.OnValueChanged += HandleBaseHealthChanged;
+        isGameOver.OnValueChanged += HandleGameOverChanged;
+
+        UpdateBaseHealthUI(currentBaseHealth.Value);
     }
 
-    // Merkeze hasar geldi�inde buras� tetiklenir
+    public override void OnNetworkDespawn()
+    {
+        currentBaseHealth.OnValueChanged -= HandleBaseHealthChanged;
+        isGameOver.OnValueChanged -= HandleGameOverChanged;
+    }
+
+    public void SetFriendlyFire(bool enabled)
+    {
+        if (!IsServer) return;
+        friendlyFireEnabled.Value = enabled;
+        Debug.Log($"<color=orange>[GameManager]</color> Friendly Fire: {(enabled ? "AÇIK" : "KAPALI")}");
+    }
+
+    // Merkeze hasar geldiğinde yalnızca sunucu üzerinde işlenir
     public void DamageBase(float amount)
     {
-        if (isGameOver) return;
+        if (!IsServer || isGameOver.Value || amount <= 0f) return;
 
-        currentBaseHealth -= amount;
-        currentBaseHealth = Mathf.Clamp(currentBaseHealth, 0f, maxBaseHealth);
+        currentBaseHealth.Value = Mathf.Clamp(currentBaseHealth.Value - amount, 0f, maxBaseHealth);
 
-        UpdateUI();
-
-        if (currentBaseHealth <= 0f)
+        if (currentBaseHealth.Value <= 0f)
         {
-            GameOver();
+            isGameOver.Value = true;
         }
     }
 
-    // Alt�n ekleme fonksiyonu
-    public void AddGold(int amount)
+    public void UpdateGoldUI(int localPlayerGold)
     {
-        totalGold += amount;
-        UpdateUI();
+        if (goldText != null)
+        {
+            goldText.text = "Altın: " + localPlayerGold.ToString();
+        }
     }
 
-    void UpdateUI()
+    private void HandleBaseHealthChanged(float oldValue, float newValue)
+    {
+        UpdateBaseHealthUI(newValue);
+    }
+
+    private void HandleGameOverChanged(bool oldValue, bool newValue)
+    {
+        if (newValue)
+        {
+            Debug.Log("Oyun Bitti! Merkez Yıkıldı.");
+        }
+    }
+
+    private void UpdateBaseHealthUI(float healthValue)
     {
         if (healthText != null)
         {
-            healthText.text = "Merkez Can�: " + currentBaseHealth.ToString("F0");
+            healthText.text = "Merkez Canı: " + healthValue.ToString("F0");
         }
-
-        if (goldText != null)
-        {
-            goldText.text = "Alt�n: " + totalGold.ToString();
-        }
-    }
-
-    private void GameOver()
-    {
-        isGameOver = true;
-        Debug.Log("Oyun Bitti! Merkez Y�k�ld�.");
-
-        // �leride buraya Game Over Paneli a�ma, zaman� durdurma vb. ekleyebilirsin
-        // Time.timeScale = 0f;
     }
 }

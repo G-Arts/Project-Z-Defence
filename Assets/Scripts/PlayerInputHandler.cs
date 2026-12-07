@@ -1,28 +1,45 @@
 using UnityEngine;
 using UnityEngine.InputSystem;
+using Unity.Netcode;
 
-public class PlayerInputHandler : MonoBehaviour
+public class PlayerInputHandler : NetworkBehaviour
 {
-    [Header("Bile�en Ba�lant�lar�")]
+    [Header("Bileşen Bağlantıları")]
     [SerializeField] private PlayerMovement movement;
     [SerializeField] private PlayerLook look;
     [SerializeField] private PlayerInventory inventory;
+    [SerializeField] private PlayerHealth playerHealth;
 
-    [Header("Input Ayarlar�")]
+    [Header("Input Ayarları")]
     [SerializeField] private float scrollSensitivityThreshold = 0.1f;
 
     private void Awake()
     {
-        // Inspector'dan atanmad�ysa ayn� obje �zerindeki bile�enleri otomatik bulur
         if (movement == null) movement = GetComponent<PlayerMovement>();
-        if (look == null) look = GetComponent<PlayerLook>();
+        if (look == null) look = GetComponentInChildren<PlayerLook>(true);
         if (inventory == null) inventory = GetComponent<PlayerInventory>();
+        if (playerHealth == null) playerHealth = GetComponent<PlayerHealth>();
     }
 
     private void Update()
     {
-        // �leride oyun duraklat�ld���nda veya men� a��ld���nda buray� aktif edebilirsin:
-        // if (GameManager.Instance != null && GameManager.Instance.IsPaused) return;
+        if (!IsOwner) return;
+
+        // Tab tuşu ile fare imlecini serbest bırak / kilitle (Test UI ve menüler için)
+        if (Keyboard.current != null && Keyboard.current.tabKey.wasPressedThisFrame && look != null)
+        {
+            look.ToggleCursorLock();
+        }
+
+        if (playerHealth != null && playerHealth.IsDead.Value)
+        {
+            if (movement != null)
+            {
+                movement.SetMoveInput(Vector2.zero);
+                movement.SetSprinting(false);
+            }
+            return;
+        }
 
         HandleMovementInput();
         HandleLookInput();
@@ -34,7 +51,6 @@ public class PlayerInputHandler : MonoBehaviour
     {
         if (movement == null) return;
 
-        // WASD Hareketi
         Vector2 moveInput = Vector2.zero;
         if (Keyboard.current != null)
         {
@@ -49,11 +65,9 @@ public class PlayerInputHandler : MonoBehaviour
 
         movement.SetMoveInput(moveInput);
 
-        // Ko�ma (Left Shift)
         bool isSprinting = Keyboard.current != null && Keyboard.current.leftShiftKey.isPressed;
         movement.SetSprinting(isSprinting);
 
-        // Z�plama (Space)
         if (Keyboard.current != null && Keyboard.current.spaceKey.wasPressedThisFrame)
         {
             movement.RequestJump();
@@ -63,6 +77,7 @@ public class PlayerInputHandler : MonoBehaviour
     private void HandleLookInput()
     {
         if (look == null || Mouse.current == null) return;
+        if (Cursor.lockState != CursorLockMode.Locked) return;
 
         Vector2 lookDelta = Mouse.current.delta.ReadValue();
         look.ProcessLook(lookDelta);
@@ -71,11 +86,11 @@ public class PlayerInputHandler : MonoBehaviour
     private void HandleWeaponInput()
     {
         if (inventory == null || Mouse.current == null) return;
+        if (Cursor.lockState != CursorLockMode.Locked) return;
 
         WeaponBase activeWeapon = inventory.GetActiveWeapon();
         if (activeWeapon != null)
         {
-            // Otomatik silahlar bas�l� tutmay�, yar� otomatikler t�klamay� dinler
             bool wantsToShoot = activeWeapon.isAutomatic
                 ? Mouse.current.leftButton.isPressed
                 : Mouse.current.leftButton.wasPressedThisFrame;
@@ -86,7 +101,6 @@ public class PlayerInputHandler : MonoBehaviour
             }
         }
 
-        // �arj�r Yenileme (R Tu�u)
         if (Keyboard.current != null && Keyboard.current.rKey.wasPressedThisFrame)
         {
             inventory.ExecuteReload();
@@ -97,7 +111,6 @@ public class PlayerInputHandler : MonoBehaviour
     {
         if (inventory == null) return;
 
-        // Say� Tu�lar� (1-5)
         if (Keyboard.current != null)
         {
             if (Keyboard.current.digit1Key.wasPressedThisFrame) inventory.SwitchSlot(0);
@@ -107,7 +120,6 @@ public class PlayerInputHandler : MonoBehaviour
             if (Keyboard.current.digit5Key.wasPressedThisFrame) inventory.SwitchSlot(4);
         }
 
-        // Fare Scroll Tekerle�i (Hassasiyet 0.1f yap�ld�)
         if (Mouse.current != null)
         {
             float scrollY = Mouse.current.scroll.ReadValue().y;

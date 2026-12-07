@@ -1,9 +1,10 @@
 using System.Collections.Generic;
 using UnityEngine;
+using Unity.Netcode;
 
-public class Spawner : MonoBehaviour
+public class Spawner : NetworkBehaviour
 {
-    [Header("Spawn Ayarlar�")]
+    [Header("Spawn Ayarları")]
     public GameObject enemyPrefab;
     [Tooltip("Saniyede üretilecek düşman sayısı (Örn: 1 = sn'de 1, 0.5 = 2 sn'de 1)")]
     [Min(0f)]
@@ -13,25 +14,31 @@ public class Spawner : MonoBehaviour
     [Min(0)]
     public int totalZombiesToSpawn = 10;
 
-    [Header("Havuz ve Performans S�n�rlar�")]
-    public int initialPoolSize = 20;        // Ba�lang��ta havuzda ka� zombi olsun?
-    public int maxActiveZombies = 50;       // Ekranda ayn� anda bulunabilecek maksimum zombi s�n�r�
-    public bool allowDynamicGrowth = true;  // Havuz tamamen dolarsa yeni zombi �retilsin mi?
+    [Header("Havuz ve Performans Sınırları")]
+    public int initialPoolSize = 20;
+    public int maxActiveZombies = 50;
+    public bool allowDynamicGrowth = true;
 
-    [Header("Hedef Ayarlar�")]
+    [Header("Hedef Ayarları")]
     public Transform targetTransform;
 
     private List<GameObject> enemyPool;
     private float spawnTimer;
     private int spawnedCount = 0;
 
-    void Start()
+    public override void OnNetworkSpawn()
     {
+        if (!IsServer) return;
+
+        spawnedCount = 0;
+        spawnTimer = 0f;
         InitializePool();
     }
 
-    void Update()
+    private void Update()
     {
+        if (!IsServer) return;
+        if (enemyPool == null) return;
         if (spawnedCount >= totalZombiesToSpawn) return;
         if (spawnRate <= 0f) return;
 
@@ -44,7 +51,7 @@ public class Spawner : MonoBehaviour
         }
     }
 
-    void InitializePool()
+    private void InitializePool()
     {
         enemyPool = new List<GameObject>();
 
@@ -56,30 +63,21 @@ public class Spawner : MonoBehaviour
         }
     }
 
-    void TrySpawnEnemy()
+    private void TrySpawnEnemy()
     {
-        // 1. ADIM: Ekranda �u an aktif olan zombi say�s�n� hesapla
         int currentActiveCount = GetActiveZombieCount();
+        if (currentActiveCount >= maxActiveZombies) return;
 
-        // E�er maksimum s�n�ra ula��ld�ysa yeni zombi spawn etme (Performans� korur)
-        if (currentActiveCount >= maxActiveZombies)
-        {
-            return;
-        }
-
-        // 2. ADIM: Havuzda bo�ta (pasif) zombi ara
         GameObject enemyToSpawn = null;
-
         foreach (GameObject enemy in enemyPool)
         {
-            if (!enemy.activeInHierarchy)
+            if (enemy != null && !enemy.activeInHierarchy)
             {
                 enemyToSpawn = enemy;
                 break;
             }
         }
 
-        // 3. ADIM: Havuzda bo� yoksa ve dinamik b�y�me a��ksa yeni �ret
         if (enemyToSpawn == null)
         {
             if (allowDynamicGrowth)
@@ -89,19 +87,24 @@ public class Spawner : MonoBehaviour
             }
             else
             {
-                return; // Dinamik b�y�me kapal�ysa ��k
+                return;
             }
         }
 
-        // Pozisyonu belirle ve aktif et
         Vector2 randomPoint2D = Random.insideUnitCircle * spawnRadius;
         Vector3 spawnPosition = transform.position + new Vector3(randomPoint2D.x, 0f, randomPoint2D.y);
 
         enemyToSpawn.transform.position = spawnPosition;
         enemyToSpawn.SetActive(true);
+
+        NetworkObject netObj = enemyToSpawn.GetComponent<NetworkObject>();
+        if (netObj != null && !netObj.IsSpawned)
+        {
+            netObj.Spawn(true);
+        }
+
         spawnedCount++;
 
-        // Hedefi bildir
         ZombMovement movement = enemyToSpawn.GetComponent<ZombMovement>();
         if (movement != null && targetTransform != null)
         {
@@ -109,13 +112,12 @@ public class Spawner : MonoBehaviour
         }
     }
 
-    // Sahnedeki o an aktif olan zombileri sayan yard�mc� fonksiyon
-    int GetActiveZombieCount()
+    private int GetActiveZombieCount()
     {
         int count = 0;
         foreach (GameObject enemy in enemyPool)
         {
-            if (enemy.activeInHierarchy)
+            if (enemy != null && enemy.activeInHierarchy)
             {
                 count++;
             }

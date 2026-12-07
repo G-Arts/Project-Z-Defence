@@ -4,6 +4,8 @@ using TMPro;
 
 public class InventoryUI : MonoBehaviour
 {
+    public static InventoryUI Instance { get; private set; }
+
     [System.Serializable]
     public struct SlotUI
     {
@@ -12,39 +14,93 @@ public class InventoryUI : MonoBehaviour
         public TextMeshProUGUI ammoText;
     }
 
-    [Header("Baðlantýlar")]
+    [Header("BaÄŸlantÄ±lar")]
     [SerializeField] private PlayerInventory playerInventory;
     [SerializeField] private SlotUI[] slots;
 
-    [Header("Renk Ayarlarý")]
+    [Header("Renk AyarlarÄ±")]
     [SerializeField] private Color normalColor = Color.gray;
     [SerializeField] private Color selectedColor = Color.yellow;
 
+    private bool isSubscribed = false;
+
+    private void Awake()
+    {
+        Instance = this;
+    }
+
     private void Start()
     {
-        // Oyun açýldýðýnda envanterdeki verileri UI'ya zorla yenilet
         if (playerInventory != null)
         {
-            playerInventory.NotifyWeaponDataChanged();
+            BindInventory(playerInventory);
+        }
+        else
+        {
+            TryBindLocalPlayerInventory();
         }
     }
 
     private void OnEnable()
     {
-        if (playerInventory != null)
-        {
-            playerInventory.OnActiveSlotChanged += HandleSlotChanged;
-            playerInventory.OnSlotDataChanged += HandleDataChanged;
-        }
+        Subscribe();
     }
 
     private void OnDisable()
     {
-        if (playerInventory != null)
+        Unsubscribe();
+    }
+
+    private void Update()
+    {
+        // Sahne senkronizasyonu veya geÃ§ spawn durumlarÄ±nda yerel oyuncuyu otomatik yakala
+        if (playerInventory == null)
         {
-            playerInventory.OnActiveSlotChanged -= HandleSlotChanged;
-            playerInventory.OnSlotDataChanged -= HandleDataChanged;
+            TryBindLocalPlayerInventory();
         }
+    }
+
+    private void TryBindLocalPlayerInventory()
+    {
+        PlayerInventory[] inventories = FindObjectsByType<PlayerInventory>(FindObjectsSortMode.None);
+        foreach (PlayerInventory inv in inventories)
+        {
+            if (inv.IsSpawned && inv.IsOwner)
+            {
+                BindInventory(inv);
+                break;
+            }
+        }
+    }
+
+    public void BindInventory(PlayerInventory inventory)
+    {
+        if (inventory == null) return;
+
+        Unsubscribe();
+        playerInventory = inventory;
+        Subscribe();
+
+        HandleSlotChanged(playerInventory.ActiveSlotIndex);
+        playerInventory.NotifyWeaponDataChanged();
+    }
+
+    private void Subscribe()
+    {
+        if (playerInventory == null || isSubscribed) return;
+
+        playerInventory.OnActiveSlotChanged += HandleSlotChanged;
+        playerInventory.OnSlotDataChanged += HandleDataChanged;
+        isSubscribed = true;
+    }
+
+    private void Unsubscribe()
+    {
+        if (playerInventory == null || !isSubscribed) return;
+
+        playerInventory.OnActiveSlotChanged -= HandleSlotChanged;
+        playerInventory.OnSlotDataChanged -= HandleDataChanged;
+        isSubscribed = false;
     }
 
     private void HandleSlotChanged(int activeIndex)
