@@ -51,7 +51,7 @@ public class Target : NetworkBehaviour
 
     public void TakeDamage(float amount, ulong attackerClientId = ulong.MaxValue)
     {
-        if (!IsServer || isDead || amount <= 0f) return;
+        if (!IsSpawned || !IsServer || isDead || amount <= 0f) return;
 
         currentHealth.Value = Mathf.Clamp(currentHealth.Value - amount, 0f, maxHealth);
         TriggerHitFlashClientRpc();
@@ -101,7 +101,7 @@ public class Target : NetworkBehaviour
 
     public void ReachCenter()
     {
-        if (!IsServer || isDead) return;
+        if (!IsSpawned || !IsServer || isDead) return;
 
         isDead = true;
 
@@ -113,7 +113,7 @@ public class Target : NetworkBehaviour
         DespawnToPool();
     }
 
-    private void DespawnToPool()
+    public override void OnNetworkDespawn()
     {
         if (flashCoroutine != null)
         {
@@ -125,12 +125,11 @@ public class Target : NetworkBehaviour
         {
             targetRenderer.material.color = originalColor;
         }
+    }
 
-        if (NetworkObject != null && NetworkObject.IsSpawned)
-        {
-            NetworkObject.Despawn(false);
-        }
-
+    private void DespawnToPool()
+    {
+        NetworkObject.Despawn(false);
         gameObject.SetActive(false);
     }
 }

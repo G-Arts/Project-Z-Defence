@@ -28,12 +28,15 @@ public class PlayerHealth : NetworkBehaviour
     public event Action<bool> OnDeathStateChanged;
 
     private PlayerMovement playerMovement;
+    private ClientNetworkTransform playerNetworkTransform;
+    private Coroutine respawnCoroutine;
     private Coroutine respawnTimerVisualCoroutine;
 
     private void Awake()
     {
         if (characterController == null) characterController = GetComponent<CharacterController>();
         playerMovement = GetComponent<PlayerMovement>();
+        playerNetworkTransform = GetComponent<ClientNetworkTransform>();
 
         if (bodyMeshObject == null)
         {
@@ -67,11 +70,19 @@ public class PlayerHealth : NetworkBehaviour
     {
         CurrentHealth.OnValueChanged -= HandleHealthChanged;
         IsDead.OnValueChanged -= HandleDeadStateChanged;
+
+        if (respawnCoroutine != null)
+        {
+            StopCoroutine(respawnCoroutine);
+            respawnCoroutine = null;
+        }
+
+        StopVisualCountdown();
     }
 
     public void TakeDamage(float amount)
     {
-        if (!IsServer || IsDead.Value || amount <= 0f) return;
+        if (!IsSpawned || !IsServer || IsDead.Value || amount <= 0f) return;
 
         CurrentHealth.Value = Mathf.Clamp(CurrentHealth.Value - amount, 0f, maxHealth);
 
@@ -87,23 +98,23 @@ public class PlayerHealth : NetworkBehaviour
 
         IsDead.Value = true;
         Debug.Log($"<color=red>[PlayerHealth]</color> Oyuncu {OwnerClientId} öldü! {respawnDelay} sn sonra yeniden doğacak.");
-        StartCoroutine(RespawnRoutine());
+        respawnCoroutine = StartCoroutine(RespawnRoutine());
     }
 
     private IEnumerator RespawnRoutine()
     {
         yield return new WaitForSeconds(respawnDelay);
 
+        respawnCoroutine = null;
         if (!IsSpawned) yield break;
-
-        CurrentHealth.Value = maxHealth;
-        IsDead.Value = false;
 
         Vector3 spawnPos = NetworkConnectionManager.Instance != null
             ? NetworkConnectionManager.Instance.GetSpawnPosition(OwnerClientId)
             : new Vector3(0f, 2f, 0f);
 
         RespawnClientRpc(spawnPos);
+        CurrentHealth.Value = maxHealth;
+        IsDead.Value = false;
         Debug.Log($"<color=green>[PlayerHealth]</color> Oyuncu {OwnerClientId} yeniden doğdu: {spawnPos}");
     }
 
@@ -113,9 +124,17 @@ public class PlayerHealth : NetworkBehaviour
         if (!IsOwner) return;
 
         if (characterController != null) characterController.enabled = false;
-        transform.position = spawnPos;
+        if (playerNetworkTransform != null)
+        {
+            playerNetworkTransform.Teleport(spawnPos, transform.rotation, transform.localScale);
+        }
+        else
+        {
+            transform.position = spawnPos;
+        }
+
         if (playerMovement != null) playerMovement.ResetVelocity();
-        if (characterController != null) characterController.enabled = true;
+        if (characterController != null) characterController.enabled = !IsDead.Value;
     }
 
     private void HandleHealthChanged(float oldValue, float newValue)
@@ -129,13 +148,9 @@ public class PlayerHealth : NetworkBehaviour
         if (gunHolderObject != null) gunHolderObject.SetActive(!newValue);
         if (characterController != null) characterController.enabled = !newValue;
 
-        if (respawnTimerVisualCoroutine != null)
-        {
-            StopCoroutine(respawnTimerVisualCoroutine);
-            respawnTimerVisualCoroutine = null;
-        }
+        StopVisualCountdown();
 
-        if (newValue)
+        if (IsOwner && newValue)
         {
             LocalRespawnRemaining = respawnDelay;
             respawnTimerVisualCoroutine = StartCoroutine(LocalRespawnCountdownRoutine());
@@ -146,6 +161,17 @@ public class PlayerHealth : NetworkBehaviour
         }
 
         OnDeathStateChanged?.Invoke(newValue);
+    }
+
+    private void StopVisualCountdown()
+    {
+        if (respawnTimerVisualCoroutine != null)
+        {
+            StopCoroutine(respawnTimerVisualCoroutine);
+            respawnTimerVisualCoroutine = null;
+        }
+
+        LocalRespawnRemaining = 0f;
     }
 
     private IEnumerator LocalRespawnCountdownRoutine()

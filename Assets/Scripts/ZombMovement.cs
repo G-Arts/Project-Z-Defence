@@ -20,11 +20,18 @@ public class ZombMovement : NetworkBehaviour
 
     public override void OnNetworkSpawn()
     {
-        // Fizik simülasyonu yalnızca sunucuda çalışsın, client'lar NetworkTransform ile izler
-        if (rb != null)
+        rb.isKinematic = !IsServer;
+        if (IsServer)
         {
-            rb.isKinematic = !IsServer;
+            rb.linearVelocity = Vector3.zero;
+            rb.angularVelocity = Vector3.zero;
         }
+    }
+
+    public override void OnNetworkDespawn()
+    {
+        targetTransform = null;
+        isMoving = false;
     }
 
     public void SetTarget(Transform newTarget)

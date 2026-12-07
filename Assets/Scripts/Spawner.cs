@@ -35,6 +35,31 @@ public class Spawner : NetworkBehaviour
         InitializePool();
     }
 
+    public override void OnNetworkDespawn()
+    {
+        if (enemyPool == null) return;
+
+        foreach (GameObject enemy in enemyPool)
+        {
+            if (enemy == null) continue;
+
+            NetworkObject networkEnemy = enemy.GetComponent<NetworkObject>();
+            if (networkEnemy != null && networkEnemy.IsSpawned)
+            {
+                if (!NetworkManager.ShutdownInProgress)
+                {
+                    networkEnemy.Despawn();
+                }
+            }
+            else
+            {
+                Destroy(enemy);
+            }
+        }
+
+        enemyPool = null;
+    }
+
     private void Update()
     {
         if (!IsServer) return;
