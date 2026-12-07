@@ -26,6 +26,9 @@ public class PlayerInventory : NetworkBehaviour
     public Camera PlayerCamera => playerCamera;
     private bool CanUseWeapon => IsSpawned && (playerHealth == null || !playerHealth.IsDead.Value);
 
+    public static PlayerInventory LocalInventory { get; private set; }
+    public static event Action<PlayerInventory> LocalInventoryChanged;
+
     public event Action<int> OnActiveSlotChanged;
     public event Action<int, string, Sprite> OnSlotDataChanged;
 
@@ -58,17 +61,20 @@ public class PlayerInventory : NetworkBehaviour
 
         if (IsOwner)
         {
-            InventoryUI ui = FindFirstObjectByType<InventoryUI>();
-            if (ui != null)
-            {
-                ui.BindInventory(this);
-            }
+            LocalInventory = this;
+            LocalInventoryChanged?.Invoke(this);
         }
     }
 
     public override void OnNetworkDespawn()
     {
         syncedActiveSlotIndex.OnValueChanged -= HandleActiveSlotChanged;
+
+        if (LocalInventory == this)
+        {
+            LocalInventory = null;
+            LocalInventoryChanged?.Invoke(null);
+        }
     }
 
     public WeaponBase GetActiveWeapon()

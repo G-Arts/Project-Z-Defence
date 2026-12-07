@@ -15,92 +15,69 @@ public class InventoryUI : MonoBehaviour
     }
 
     [Header("Bağlantılar")]
-    [SerializeField] private PlayerInventory playerInventory;
     [SerializeField] private SlotUI[] slots;
 
     [Header("Renk Ayarları")]
     [SerializeField] private Color normalColor = Color.gray;
     [SerializeField] private Color selectedColor = Color.yellow;
 
-    private bool isSubscribed = false;
+    private PlayerInventory playerInventory;
 
     private void Awake()
     {
         Instance = this;
     }
 
-    private void Start()
-    {
-        if (playerInventory != null)
-        {
-            BindInventory(playerInventory);
-        }
-        else
-        {
-            TryBindLocalPlayerInventory();
-        }
-    }
-
     private void OnEnable()
     {
-        Subscribe();
+        PlayerInventory.LocalInventoryChanged += BindInventory;
+        BindInventory(PlayerInventory.LocalInventory);
     }
 
     private void OnDisable()
     {
+        PlayerInventory.LocalInventoryChanged -= BindInventory;
         Unsubscribe();
     }
 
-    private void Update()
+    private void OnDestroy()
     {
-        // Sahne senkronizasyonu veya geç spawn durumlarında yerel oyuncuyu otomatik yakala
-        if (playerInventory == null)
+        if (Instance == this)
         {
-            TryBindLocalPlayerInventory();
+            Instance = null;
         }
     }
 
-    private void TryBindLocalPlayerInventory()
+    private void BindInventory(PlayerInventory inventory)
     {
-        PlayerInventory[] inventories = FindObjectsByType<PlayerInventory>(FindObjectsSortMode.None);
-        foreach (PlayerInventory inv in inventories)
+        Unsubscribe();
+
+        if (inventory == null || !inventory.IsSpawned || !inventory.IsOwner)
         {
-            if (inv.IsSpawned && inv.IsOwner)
+            HandleSlotChanged(-1);
+            for (int i = 0; i < slots.Length; i++)
             {
-                BindInventory(inv);
-                break;
+                HandleDataChanged(i, "", null);
             }
+
+            return;
         }
-    }
 
-    public void BindInventory(PlayerInventory inventory)
-    {
-        if (inventory == null) return;
-
-        Unsubscribe();
         playerInventory = inventory;
-        Subscribe();
+        playerInventory.OnActiveSlotChanged += HandleSlotChanged;
+        playerInventory.OnSlotDataChanged += HandleDataChanged;
 
         HandleSlotChanged(playerInventory.ActiveSlotIndex);
         playerInventory.NotifyWeaponDataChanged();
     }
 
-    private void Subscribe()
-    {
-        if (playerInventory == null || isSubscribed) return;
-
-        playerInventory.OnActiveSlotChanged += HandleSlotChanged;
-        playerInventory.OnSlotDataChanged += HandleDataChanged;
-        isSubscribed = true;
-    }
-
     private void Unsubscribe()
     {
-        if (playerInventory == null || !isSubscribed) return;
+        if (ReferenceEquals(playerInventory, null)) return;
 
         playerInventory.OnActiveSlotChanged -= HandleSlotChanged;
         playerInventory.OnSlotDataChanged -= HandleDataChanged;
-        isSubscribed = false;
+        playerInventory = null;
     }
 
     private void HandleSlotChanged(int activeIndex)
