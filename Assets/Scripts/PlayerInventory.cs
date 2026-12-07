@@ -19,6 +19,9 @@ public class PlayerInventory : NetworkBehaviour
     private int activeSlotIndex = 0;
     private PlayerHealth playerHealth;
 
+    private readonly NetworkVariable<int> syncedActiveSlotIndex = new NetworkVariable<int>(
+        0, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
+
     public int ActiveSlotIndex => activeSlotIndex;
     public Camera PlayerCamera => playerCamera;
 
@@ -49,7 +52,8 @@ public class PlayerInventory : NetworkBehaviour
             SpawnAndAddWeapon(secondaryStartingWeaponData);
         }
 
-        SwitchSlot(0);
+        syncedActiveSlotIndex.OnValueChanged += HandleActiveSlotChanged;
+        ApplyActiveSlot(syncedActiveSlotIndex.Value);
 
         if (IsOwner)
         {
@@ -59,6 +63,11 @@ public class PlayerInventory : NetworkBehaviour
                 ui.BindInventory(this);
             }
         }
+    }
+
+    public override void OnNetworkDespawn()
+    {
+        syncedActiveSlotIndex.OnValueChanged -= HandleActiveSlotChanged;
     }
 
     public WeaponBase GetActiveWeapon()
@@ -98,7 +107,39 @@ public class PlayerInventory : NetworkBehaviour
 
     public void SwitchSlot(int index)
     {
+        if (!IsSpawned || !IsOwner || index < 0 || index >= maxSlots || index == activeSlotIndex) return;
+
+        ApplyActiveSlot(index);
+
+        if (IsServer)
+        {
+            syncedActiveSlotIndex.Value = index;
+        }
+        else
+        {
+            SelectSlotServerRpc(index);
+        }
+    }
+
+    [ServerRpc]
+    private void SelectSlotServerRpc(int index)
+    {
         if (index < 0 || index >= maxSlots) return;
+
+        syncedActiveSlotIndex.Value = index;
+    }
+
+    private void HandleActiveSlotChanged(int previousIndex, int newIndex)
+    {
+        if (!IsOwner)
+        {
+            ApplyActiveSlot(newIndex);
+        }
+    }
+
+    private void ApplyActiveSlot(int index)
+    {
+        if (index == activeSlotIndex) return;
 
         if (weaponSlots[activeSlotIndex] != null)
         {
