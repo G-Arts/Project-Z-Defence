@@ -75,3 +75,26 @@ crashlytics-build.properties
 /[Aa]ssets/[Ss]treamingAssets/aa/*
 
 # End of https://www.toptal.com/developers/gitignore/api/unity
+
+# Local AI development tools
+.agent/
+.gemini/
+.antigravity/
+.mcp.json
+mcp_config.json
+
+# Environment and secret files
+.env
+.env.*
+!.env.example
+secrets.json
+credentials.json
+service-account*.json
+
+# Private keys and signing certificates
+*.pem
+*.key
+*.p12
+*.pfx
+*.keystore
+*.jks
